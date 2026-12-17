@@ -5,6 +5,7 @@ import {
   Camera, GraduationCap, MapPin, Menu, MessageCircle, Phone,
   Quote, Sparkles, Users, X
 } from 'lucide-react'
+import { isSupabaseConfigured, supabase } from './lib/supabase'
 import './styles.css'
 
 const heroImage = '/fachada-paripe.jpeg'
@@ -37,14 +38,104 @@ const calendarEvents = {
   '2026-12-16': { title: 'Encerramento do ano letivo', type: 'escola' },
 }
 
+function StudentAccess({ onClose }) {
+  const [step, setStep] = useState('login')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  if (step === 'success') {
+    return <div className="form-success">
+      <span className="success-mark">✓</span>
+      <p className="eyebrow">Tudo certo</p>
+      <h2>Senha atualizada.</h2>
+      <p>Sua senha foi alterada com sucesso. Agora você já pode acessar o mural do aluno.</p>
+      <button className="button button-dark" onClick={onClose || (() => setStep('login'))}>{onClose ? 'Voltar para o site' : 'Acessar o mural'} <ArrowUpRight size={17} /></button>
+    </div>
+  }
+
+  if (step === 'logged') {
+    return <div className="form-success">
+      <span className="success-mark">✓</span>
+      <p className="eyebrow">Acesso autorizado</p>
+      <h2>Bem-vindo ao mural.</h2>
+      <p>Seu acesso foi confirmado. O conteúdo exclusivo do aluno está disponível para você.</p>
+      {onClose && <button className="button button-dark" onClick={onClose}>Voltar para o site <ArrowUpRight size={17} /></button>}
+    </div>
+  }
+
+  if (step === 'change') {
+    return <>
+      <p className="eyebrow">Primeiro acesso</p>
+      <h2 id="student-portal-title">Crie sua<br /><em>nova senha.</em></h2>
+      <p className="modal-intro">Por segurança, a senha provisória precisa ser alterada antes de continuar.</p>
+      <form onSubmit={(event) => {
+        event.preventDefault()
+        const form = new FormData(event.currentTarget)
+        const newPassword = form.get('nova-senha')
+        const confirmation = form.get('confirmacao-nova-senha')
+        if (newPassword !== confirmation) {
+          setError('As senhas não coincidem.')
+          return
+        }
+        setError('')
+        setLoading(true)
+        supabase.auth.updateUser({ password: newPassword, data: { must_change_password: false } }).then(({ error: updateError }) => {
+          setLoading(false)
+          if (updateError) {
+            setError('Não foi possível atualizar a senha. Tente novamente.')
+            return
+          }
+          setStep('success')
+        })
+      }}>
+        <label>Nova senha<input required type="password" name="nova-senha" minLength="8" placeholder="Crie uma senha com 8 caracteres" /></label>
+        <label>Confirmar nova senha<input required type="password" name="confirmacao-nova-senha" minLength="8" placeholder="Repita sua nova senha" /></label>
+        {error && <p className="password-error" role="alert">{error}</p>}
+        <button className="button button-dark" type="submit" disabled={loading}>{loading ? 'Salvando...' : 'Salvar nova senha'} <ArrowUpRight size={17} /></button>
+      </form>
+    </>
+  }
+
+  return <>
+    <p className="eyebrow">Área do estudante</p>
+    <h2 id="student-portal-title">Mural do<br /><em>aluno.</em></h2>
+    <p className="modal-intro">A secretaria enviará seu e-mail de acesso e uma senha provisória. Use esses dados para entrar pela primeira vez.</p>
+    <form onSubmit={(event) => {
+      event.preventDefault()
+      const form = new FormData(event.currentTarget)
+      if (!isSupabaseConfigured) {
+        setError('O Supabase ainda não foi configurado. Crie o arquivo .env.local com as chaves do projeto.')
+        return
+      }
+      setError('')
+      setLoading(true)
+      supabase.auth.signInWithPassword({
+        email: form.get('aluno-email'),
+        password: form.get('aluno-senha-provisoria'),
+      }).then(({ data, error: loginError }) => {
+        setLoading(false)
+        if (loginError) {
+          setError('E-mail ou senha provisória inválidos.')
+          return
+        }
+        const mustChangePassword = data.user.user_metadata?.must_change_password !== false
+        setStep(mustChangePassword ? 'change' : 'logged')
+      })
+    }}>
+      <label>E-mail do aluno<input required type="email" name="aluno-email" autoComplete="username" placeholder="aluno@exemplo.com" /></label>
+      <label>Senha provisória<input required type="password" name="aluno-senha-provisoria" autoComplete="current-password" placeholder="Digite sua senha provisória" /></label>
+      {error && <p className="password-error" role="alert">{error}</p>}
+      <button className="button button-dark" type="submit" disabled={loading}>{loading ? 'Entrando...' : 'Entrar no mural'} <ArrowUpRight size={17} /></button>
+    </form>
+  </>
+}
+
 function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [activeNotice, setActiveNotice] = useState(0)
   const [enrollmentOpen, setEnrollmentOpen] = useState(false)
   const [enrollmentSent, setEnrollmentSent] = useState(false)
   const [studentPortalOpen, setStudentPortalOpen] = useState(false)
-  const [studentMode, setStudentMode] = useState('login')
-  const [studentSent, setStudentSent] = useState(false)
   const [calendarDate, setCalendarDate] = useState(new Date(2026, 10, 1))
 
   const calendarYear = calendarDate.getFullYear()
@@ -63,7 +154,6 @@ function App() {
   const openStudentPortal = (event) => {
     event.preventDefault()
     setMenuOpen(false)
-    setStudentSent(false)
     setStudentPortalOpen(true)
   }
 
@@ -119,8 +209,8 @@ function App() {
         </section>
 
         <section className="section student-wall-section" id="mural">
-          <div className="student-wall-intro"><p className="eyebrow">Área do estudante</p><h2>Seu espaço para<br /><em>acompanhar.</em></h2><p>Um mural pensado para aproximar o aluno da escola. Acesse seus comunicados e novidades com um cadastro simples e seguro.</p><span className="wall-note"><span className="wall-note-dot" />Acesso exclusivo para estudantes</span></div>
-          <div className="student-wall-card">{studentSent ? <div className="wall-success"><span className="success-mark">✓</span><p className="eyebrow">Tudo certo</p><h3>{studentMode === 'login' ? 'Acesso recebido.' : 'Cadastro recebido.'}</h3><p>{studentMode === 'login' ? 'A autenticação será conectada ao sistema escolar quando o servidor estiver configurado.' : 'Seu cadastro foi registrado neste ambiente de demonstração.'}</p><button className="button button-dark" onClick={() => setStudentSent(false)}>Voltar ao acesso <ArrowUpRight size={17} /></button></div> : <><div className="wall-card-head"><div><span className="wall-kicker">Mural do aluno</span><h3>{studentMode === 'login' ? 'Boas-vindas de volta.' : 'Crie seu acesso.'}</h3></div><span className="wall-card-icon"><GraduationCap size={20} /></span></div><div className="portal-tabs" role="tablist"><button className={studentMode === 'login' ? 'active' : ''} role="tab" aria-selected={studentMode === 'login'} onClick={() => setStudentMode('login')}>Entrar</button><button className={studentMode === 'register' ? 'active' : ''} role="tab" aria-selected={studentMode === 'register'} onClick={() => setStudentMode('register')}>Cadastrar-se</button></div><form onSubmit={(event) => { event.preventDefault(); setStudentSent(true) }}><label>Nome completo<input required name="mural-nome" placeholder="Digite seu nome" /></label><label>Número de matrícula <span className="optional">(se houver)</span><input name="mural-matricula" placeholder="Ex.: 202600123" /></label><label>Senha<input required type="password" name="mural-senha" minLength="4" placeholder="Digite sua senha" /></label>{studentMode === 'register' && <label>Confirmar senha<input required type="password" name="mural-senha-confirmacao" minLength="4" placeholder="Repita sua senha" /></label>}<button className="button button-dark" type="submit">{studentMode === 'login' ? 'Entrar no mural' : 'Criar meu acesso'} <ArrowUpRight size={17} /></button></form></>}</div>
+          <div className="student-wall-intro"><p className="eyebrow">Área do estudante</p><h2>Seu espaço para<br /><em>acompanhar.</em></h2><p>Um mural pensado para aproximar o aluno da escola. A secretaria envia seus dados de acesso por e-mail.</p><span className="wall-note"><span className="wall-note-dot" />Acesso exclusivo para estudantes</span></div>
+          <div className="student-wall-card"><div className="wall-card-head"><div><span className="wall-kicker">Mural do aluno</span><h3>Boas-vindas.</h3></div><span className="wall-card-icon"><GraduationCap size={20} /></span></div><StudentAccess /></div>
         </section>
 
         <section className="section about-section" id="sobre">
@@ -134,7 +224,7 @@ function App() {
 
         <section className="quote-section" id="galeria"><div className="quote-mark"><Quote size={22} /></div><blockquote>“A educação não transforma o mundo.<br />Educação muda as pessoas. Pessoas transformam o mundo.”</blockquote><p>— Paulo Freire</p></section>
       {enrollmentOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setEnrollmentOpen(false)}><section className="enrollment-modal" role="dialog" aria-modal="true" aria-labelledby="enrollment-title"><button className="modal-close" aria-label="Fechar matrícula online" onClick={() => setEnrollmentOpen(false)}><X size={19} /></button>{enrollmentSent ? <div className="form-success"><span className="success-mark">✓</span><p className="eyebrow">Recebemos seu interesse</p><h2>Obrigado por escolher<br /><em>o Paripe.</em></h2><p>Em breve, nossa equipe entrará em contato para orientar os próximos passos da matrícula.</p><button className="button button-dark" onClick={() => setEnrollmentOpen(false)}>Voltar para o site <ArrowUpRight size={17} /></button></div> : <><p className="eyebrow">Primeiro passo</p><h2 id="enrollment-title">Matrícula<br /><em>online.</em></h2><p className="modal-intro">Preencha seus dados e conte para qual etapa você deseja receber informações.</p><form onSubmit={(event) => { event.preventDefault(); setEnrollmentSent(true) }}><label>Nome do responsável<input required name="responsavel" placeholder="Como podemos chamar você?" /></label><label>E-mail<input required type="email" name="email" placeholder="seuemail@exemplo.com" /></label><label>Etapa de interesse<select required name="etapa" defaultValue=""><option value="" disabled>Selecione uma etapa</option><option>Educação Infantil</option><option>Ensino Fundamental</option></select></label><label>Mensagem<textarea name="mensagem" rows="3" placeholder="Escreva uma dúvida ou observação (opcional)" /></label><button className="button button-dark" type="submit">Enviar interesse <ArrowUpRight size={17} /></button></form></>}</section></div>}
-      {studentPortalOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setStudentPortalOpen(false)}><section className="enrollment-modal student-modal" role="dialog" aria-modal="true" aria-labelledby="student-portal-title"><button className="modal-close" aria-label="Fechar mural do aluno" onClick={() => setStudentPortalOpen(false)}><X size={19} /></button>{studentSent ? <div className="form-success"><span className="success-mark">✓</span><p className="eyebrow">Tudo certo</p><h2>{studentMode === 'login' ? 'Acesso recebido.' : 'Cadastro recebido.'}</h2><p>{studentMode === 'login' ? 'A autenticação será conectada ao sistema escolar quando o servidor estiver configurado.' : 'Seu cadastro foi registrado neste ambiente de demonstração.'}</p><button className="button button-dark" onClick={() => setStudentPortalOpen(false)}>Voltar para o site <ArrowUpRight size={17} /></button></div> : <><p className="eyebrow">Área do estudante</p><h2 id="student-portal-title">Mural do<br /><em>aluno.</em></h2><div className="portal-tabs" role="tablist"><button className={studentMode === 'login' ? 'active' : ''} role="tab" aria-selected={studentMode === 'login'} onClick={() => setStudentMode('login')}>Entrar</button><button className={studentMode === 'register' ? 'active' : ''} role="tab" aria-selected={studentMode === 'register'} onClick={() => setStudentMode('register')}>Cadastrar-se</button></div><p className="modal-intro">{studentMode === 'login' ? 'Acesse o mural com seus dados de estudante.' : 'Crie seu acesso para acompanhar as novidades da escola.'}</p><form onSubmit={(event) => { event.preventDefault(); setStudentSent(true) }}><label>Nome completo<input required name="aluno-nome" placeholder="Digite seu nome" /></label><label>Número de matrícula <span className="optional">(se houver)</span><input name="aluno-matricula" placeholder="Ex.: 202600123" /></label><label>Senha<input required type="password" name="aluno-senha" minLength="4" placeholder="Digite sua senha" /></label>{studentMode === 'register' && <label>Confirmar senha<input required type="password" name="aluno-senha-confirmacao" minLength="4" placeholder="Repita sua senha" /></label>}<button className="button button-dark" type="submit">{studentMode === 'login' ? 'Entrar no mural' : 'Criar meu acesso'} <ArrowUpRight size={17} /></button></form></>}</section></div>}
+      {studentPortalOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setStudentPortalOpen(false)}><section className="enrollment-modal student-modal" role="dialog" aria-modal="true" aria-labelledby="student-portal-title"><button className="modal-close" aria-label="Fechar mural do aluno" onClick={() => setStudentPortalOpen(false)}><X size={19} /></button><StudentAccess onClose={() => setStudentPortalOpen(false)} /></section></div>}
       </main>
 
       <footer className="footer" id="contato"><div className="footer-top"><div className="footer-brand"><a className="brand brand-footer" href="#inicio"><img className="brand-logo" src="/logo-neb.jpeg" alt="Logo do Núcleo de Educação Básica Paripe" /><span className="brand-name">Núcleo de<br /><strong>Educação Paripe</strong></span></a><p>Um novo dia de descobertas<br />começa aqui.</p></div><div className="footer-column"><p className="footer-label">Navegue</p>{navItems.slice(1, 4).map(([label, href]) => <a href={href} key={label}>{label}</a>)}</div><div className="footer-column"><p className="footer-label">Fale conosco</p><a href="https://instagram.com" target="_blank" rel="noreferrer"><Camera size={15} /> Instagram</a><a href="https://wa.me/" target="_blank" rel="noreferrer"><MessageCircle size={15} /> WhatsApp</a><a href="tel:+550000000000"><Phone size={15} /> Telefone</a></div><div className="footer-column"><p className="footer-label">Onde estamos</p><a href="#contato"><MapPin size={15} /> Localização da escola</a><p className="footer-muted">Entre em contato para<br />mais informações.</p></div></div><div className="footer-bottom"><span>© {new Date().getFullYear()} Núcleo de Educação Paripe</span><span>Feito com cuidado para educar.</span></div></footer>

@@ -62,3 +62,5 @@ h1 em, h2 em { font-style: italic; font-weight: 500; }
 .student-wall-card label { color: var(--green); display: grid; font-size: 10px; font-weight: 600; gap: 7px; }
 .student-wall-card input { background: #fbfcfb; border: 1px solid #dce6e1; border-radius: 8px; color: var(--ink); font: inherit; font-size: 12px; min-height: 43px; outline: 0; padding: 12px 13px; width: 100%; }
 .student-wall-card input:focus { border-color: #8db3a2; box-shadow: 0 0 0 3px rgba(141, 179, 162, .14); }
+.password-error { color: #a45151; font-size: 11px; margin: -4px 0 0; }
+.button:disabled { cursor: wait; opacity: .65; }

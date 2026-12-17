@@ -1,20 +1,32 @@
-﻿{
+{
   "name": "nucleo-educacao-paripe",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:server": "node --watch server/server.js",
+    "start:server": "node server/server.js",
+    "test:auth": "node --test server/services/auth.service.test.js server/services/session.service.test.js server/services/auth.session-validation.test.js server/services/auth.concurrency.test.js migrations/001_create_auth_sessions.test.js",
     "build": "vite build",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
     "@vitejs/plugin-react": "latest",
-    "vite": "latest",
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
+    "jsonwebtoken": "^9.0.3",
+    "lucide-react": "latest",
+    "pg": "^8.23.1",
     "react": "latest",
     "react-dom": "latest",
-    "lucide-react": "latest"
-  },
-  "devDependencies": {}
+    "vite": "latest",
+    "zod": "^4.6.7"
+  }
 }
-
